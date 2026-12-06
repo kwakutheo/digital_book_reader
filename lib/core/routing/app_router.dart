@@ -2,8 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/library/presentation/book_detail_screen.dart';
 import '../../features/library/presentation/library_screen.dart';
-import '../../features/shared/presentation/empty_destination_screen.dart';
+import '../../features/reader/presentation/readen_reader_screen.dart';
+import '../../features/reader/presentation/continue_reading_screen.dart';
+import '../../features/reader/presentation/bookmarks_screen.dart';
+import '../../features/reader/presentation/reading_history_screen.dart';
+import '../../features/reader/domain/reader_session.dart';
+import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/shared/presentation/readen_shell.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -19,32 +25,34 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const LibraryScreen(),
           ),
           GoRoute(
-            path: AppDestination.continueReading.path,
-            builder: (context, state) => const EmptyDestinationScreen(
-              destination: AppDestination.continueReading,
-              message: 'Your in-progress books will appear here.',
+            path: '/books/:bookId',
+            builder: (context, state) =>
+                BookDetailScreen(bookId: state.pathParameters['bookId']!),
+          ),
+          GoRoute(
+            path: '/books/:bookId/read',
+            builder: (context, state) => ReadenReaderScreen(
+              bookId: state.pathParameters['bookId']!,
+              requestedEdition: _readerEditionFromQuery(
+                state.uri.queryParameters['edition'],
+              ),
             ),
+          ),
+          GoRoute(
+            path: AppDestination.continueReading.path,
+            builder: (context, state) => const ContinueReadingScreen(),
           ),
           GoRoute(
             path: AppDestination.bookmarks.path,
-            builder: (context, state) => const EmptyDestinationScreen(
-              destination: AppDestination.bookmarks,
-              message: 'Bookmarks saved while reading will appear here.',
-            ),
+            builder: (context, state) => const BookmarksScreen(),
           ),
           GoRoute(
             path: AppDestination.history.path,
-            builder: (context, state) => const EmptyDestinationScreen(
-              destination: AppDestination.history,
-              message: 'Recently opened books will appear here.',
-            ),
+            builder: (context, state) => const ReadingHistoryScreen(),
           ),
           GoRoute(
             path: AppDestination.settings.path,
-            builder: (context, state) => const EmptyDestinationScreen(
-              destination: AppDestination.settings,
-              message: 'Reading and application preferences will appear here.',
-            ),
+            builder: (context, state) => const SettingsScreen(),
           ),
         ],
       ),
@@ -75,4 +83,13 @@ enum AppDestination {
       orElse: () => AppDestination.library,
     );
   }
+}
+
+ReaderEdition? _readerEditionFromQuery(String? value) {
+  for (final edition in ReaderEdition.values) {
+    if (edition.name == value) {
+      return edition;
+    }
+  }
+  return null;
 }

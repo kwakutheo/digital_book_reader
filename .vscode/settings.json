@@ -1,3 +1,9 @@
 {
-  "cmake.sourceDirectory": "D:/source_codes/digital_book_reader/windows"
+  "cmake.sourceDirectory": "D:/source_codes/digital_book_reader/windows",
+  "csharp-dev-tools.solutionViewer.selectedWorkspaceSolutions": [
+    "build/windows/x64/digital_book_reader.slnx",
+    "build/windows/x64/runner/runner.slnx",
+    "build/windows/x64/plugins/jni/jni.slnx",
+    "build/windows/x64/plugins/jni/shared/jni_library.slnx"
+  ]
 }

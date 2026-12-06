@@ -23,7 +23,14 @@ class BookCatalogueRepository {
             'Every catalogue book path must be inside assets/books/.',
           );
         }
-        return BookManifest.fromJson(await _readObject(path));
+        final manifest = BookManifest.fromJson(await _readObject(path));
+        final expectedPath = 'assets/books/${manifest.id}/book.json';
+        if (path != expectedPath) {
+          throw FormatException(
+            'Book manifest "$path" must be registered as "$expectedPath".',
+          );
+        }
+        return manifest;
       }),
     );
     manifests.sort((first, second) => first.title.compareTo(second.title));

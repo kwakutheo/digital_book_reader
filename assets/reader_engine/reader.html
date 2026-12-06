@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <style>
+      html, body, #viewer {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #f9f7f2;
+      }
+      #viewer {
+        position: relative;
+      }
+      #viewer .epub-view {
+        overflow: hidden !important;
+      }
+    </style>
+    <script src="readen://reader/engine/epub.min.js"></script>
+  </head>
+  <body>
+    <main id="viewer" aria-label="Book reader"></main>
+    <script>
+      let book = null;
+      let rendition = null;
+      let locationsReady = false;
+
+      function notify(type, details) {
+        const payload = Object.assign({ type: type }, details || {});
+        if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
+          window.flutter_inappwebview.callHandler('readenReader', payload);
+        }
+      }
+
+      function applyDisplayPreferences(display) {
+        if (!rendition || !display) return;
+        const family = display.fontFamily || 'system-ui, sans-serif';
+        rendition.themes.default({
+          'body': {
+            'background': display.background || '#f9f7f2',
+            'color': display.foreground || '#17212f',
+            'font-family': family + ' !important',
+            'font-size': (display.fontSize || 18) + 'px !important',
+            'line-height': (display.lineHeight || 1.5) + ' !important',
+            'padding-left': (display.horizontalMargin || 24) + 'px !important',
+            'padding-right': (display.horizontalMargin || 24) + 'px !important'
+          }
+        });
+      }
+
+      function reportLocation(location) {
+        if (!location || !location.start || !location.start.cfi) return;
+        let progress = 0;
+        if (locationsReady) {
+          progress = book.locations.percentageFromCfi(location.start.cfi) || 0;
+        }
+        const displayed = location.start.displayed;
+        const displayLocation = displayed && displayed.page && displayed.total
+          ? 'Page ' + displayed.page + ' of ' + displayed.total
+          : undefined;
+        notify('location', {
+          locator: location.start.cfi,
+          progress: progress,
+          displayLocation: displayLocation
+        });
+      }
+
+      window.readenOpen = async function(assetUrl, restoredLocator, display) {
+        try {
+          if (typeof ePub !== 'function') {
+            throw new Error('The EPUB reader library did not load.');
+          }
+          document.body.style.background = (display && display.background) || '#f9f7f2';
+          book = ePub(assetUrl);
+          rendition = book.renderTo('viewer', {
+            width: '100%',
+            height: '100%',
+            spread: 'none',
+            flow: 'paginated'
+          });
+          applyDisplayPreferences(display);
+          rendition.on('relocated', reportLocation);
+
+          await book.ready;
+          const metadata = await book.loaded.metadata;
+          notify('ready', { title: metadata && metadata.title });
+
+          await rendition.display(restoredLocator || undefined);
+          book.locations.generate(1024).then(function() {
+            locationsReady = true;
+            rendition.currentLocation().then(reportLocation);
+          }).catch(function() {
+            // Some EPUBs do not expose enough content for generated locations.
+          });
+        } catch (error) {
+          notify('error', {
+            message: error && error.message ? error.message : String(error)
+          });
+        }
+      };
+
+      window.readenNext = function() {
+        return rendition ? rendition.next() : null;
+      };
+
+      window.readenPrevious = function() {
+        return rendition ? rendition.prev() : null;
+      };
+
+      window.readenCurrentLocation = function() {
+        if (rendition) {
+          rendition.currentLocation().then(reportLocation);
+        }
+      };
+    </script>
+  </body>
+</html>

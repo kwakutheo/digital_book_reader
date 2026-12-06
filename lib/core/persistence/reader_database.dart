@@ -81,6 +81,8 @@ class ReadingHistory extends Table {
 class ReaderDatabase extends _$ReaderDatabase {
   ReaderDatabase() : super(_openConnection());
 
+  ReaderDatabase.forTesting(super.executor);
+
   @override
   int get schemaVersion => 1;
 }

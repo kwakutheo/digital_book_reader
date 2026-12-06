@@ -24,14 +24,14 @@ remain behind READEN's fixed-page reader interface.
 | [flutter_epub_viewer](https://pub.dev/packages/flutter_epub_viewer) | Android, iOS, macOS, web | EPUB.js paging, search, highlights, themes, and stored locations | No Windows support | Rejected for READEN Stage 1 |
 | [epub_view](https://pub.dev/packages/epub_view) | pub.dev lists all targets, but its package description names web/macOS/Android/iOS | Flutter-native rendering based on `epubx` | EPUB 3 CSS fidelity, Windows behaviour, search, and stable annotation anchors must be proven with the actual books | Candidate only for a controlled spike; not selected |
 | [epubx](https://pub.dev/packages/epubx) | Pure Dart | Parsing only | Would require READEN to build its own EPUB layout, selection, and annotation renderer | Not appropriate as the primary Stage 1 renderer |
-| Vendored EPUB.js via [flutter_inappwebview](https://pub.dev/packages/flutter_inappwebview) | Android, iOS, Windows, macOS | Standards-oriented browser layout, JavaScript bridge for locations, selections, search, and annotations | Integration work is required; Windows requires NuGet CLI and target builds must prove local asset access | Recommended EPUB technical spike |
+| Vendored EPUB.js via [flutter_inappwebview](https://pub.dev/packages/flutter_inappwebview) | Android, iOS, Windows, macOS | Standards-oriented browser layout, JavaScript bridge for locations, selections, search, and annotations | Apache-2.0 plugin; integration work is required; Windows requires NuGet CLI and target builds must prove local asset access | Selected for the EPUB technical spike |
 
-**Current EPUB decision:** no off-the-shelf package satisfies the documented
-feature set and all four targets. The recommended spike is a small READEN
-adapter around a vendored, pinned EPUB.js distribution in a cross-platform
-InAppWebView. This is not a custom EPUB layout engine: EPUB.js retains format
-rendering responsibility, while READEN owns its UI, storage, durable locators,
-and accessibility validation.
+**Current EPUB decision:** READEN will use a small adapter around a vendored,
+pinned EPUB.js distribution in `flutter_inappwebview` 6.1.5. This is not a
+custom EPUB layout engine: EPUB.js retains format rendering responsibility,
+while READEN owns its UI, storage, durable locators, and accessibility
+validation. The Windows build remains conditional on NuGet CLI availability;
+mobile and macOS target builds must still prove local asset access.
 
 ## Required acceptance spike
 

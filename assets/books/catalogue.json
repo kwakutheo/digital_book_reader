@@ -1,4 +1,7 @@
 {
   "version": 1,
-  "books": []
+  "books": [
+    "assets/books/secrets-of-biblical-signs-and-wonders/book.json",
+    "assets/books/the-messenger/book.json"
+  ]
 }

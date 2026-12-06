@@ -38,7 +38,7 @@ Future<void> main(List<String> arguments) async {
     }
 
     final json = await _readObject(manifest);
-    final id = _requiredString(json, 'id', manifest.path);
+    final id = _requiredBookId(json, manifest.path);
     final directoryName = directory.uri.pathSegments
         .where((segment) => segment.isNotEmpty)
         .last;
@@ -150,10 +150,15 @@ Future<void> _validateFilePath(
   String relativePath,
   String manifestPath,
 ) async {
+  final segments = relativePath.split('/');
   if (relativePath.isEmpty ||
-      relativePath.contains('..') ||
       relativePath.startsWith('/') ||
-      relativePath.startsWith('\\')) {
+      relativePath.startsWith('\\') ||
+      relativePath.contains('\\') ||
+      relativePath.contains(':') ||
+      segments.any(
+        (segment) => segment.isEmpty || segment == '.' || segment == '..',
+      )) {
     throw StateError('$manifestPath has an unsafe path "$relativePath".');
   }
 
@@ -179,4 +184,14 @@ String _requiredString(Map<String, Object?> json, String field, String source) {
     return value;
   }
   throw StateError('$source field "$field" must be a non-empty string.');
+}
+
+String _requiredBookId(Map<String, Object?> json, String source) {
+  final value = _requiredString(json, 'id', source);
+  if (!RegExp(r'^[a-z0-9][a-z0-9_-]*$').hasMatch(value)) {
+    throw StateError(
+      '$source field "id" must be a stable lowercase identifier.',
+    );
+  }
+  return value;
 }

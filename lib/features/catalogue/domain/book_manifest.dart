@@ -26,8 +26,8 @@ class BookFormats {
 
   factory BookFormats.fromJson(Map<String, Object?> json) {
     return BookFormats(
-      reflowable: json['reflowable'] as String?,
-      fixedPage: json['fixedPage'] as String?,
+      reflowable: _optionalAssetPath(json, 'reflowable'),
+      fixedPage: _optionalAssetPath(json, 'fixedPage'),
     );
   }
 }
@@ -101,19 +101,26 @@ class BookManifest {
         'Book manifest field "chapters" must be a list.',
       ),
     };
+    final formats = BookFormats.fromJson(formatsValue);
+    if (!formats.hasReadableEdition) {
+      throw const FormatException(
+        'Book manifest must declare at least one reading format.',
+      );
+    }
+
     return BookManifest(
-      id: _requiredString(json, 'id'),
+      id: _requiredBookId(json),
       title: _requiredString(json, 'title'),
       author: _requiredString(json, 'author'),
       description: _requiredString(json, 'description'),
       language: _requiredString(json, 'language'),
-      cover: _requiredString(json, 'cover'),
-      thumbnail: _requiredString(json, 'thumbnail'),
+      cover: _requiredAssetPath(json, 'cover'),
+      thumbnail: _requiredAssetPath(json, 'thumbnail'),
       preferredReadingMode: ReadingMode.fromWireValue(
         _requiredString(json, 'preferredReadingMode'),
       ),
       version: _requiredInt(json, 'version'),
-      formats: BookFormats.fromJson(formatsValue),
+      formats: formats,
       subtitle: json['subtitle'] as String?,
       publisher: json['publisher'] as String?,
       category: json['category'] as String?,
@@ -142,6 +149,16 @@ String _requiredString(Map<String, Object?> json, String key) {
   );
 }
 
+String _requiredBookId(Map<String, Object?> json) {
+  final value = _requiredString(json, 'id');
+  if (!RegExp(r'^[a-z0-9][a-z0-9_-]*$').hasMatch(value)) {
+    throw const FormatException(
+      'Book manifest field "id" must be a stable lowercase identifier.',
+    );
+  }
+  return value;
+}
+
 int _requiredInt(Map<String, Object?> json, String key) {
   final value = json[key];
   if (value is int && value > 0) {
@@ -150,4 +167,39 @@ int _requiredInt(Map<String, Object?> json, String key) {
   throw FormatException(
     'Book manifest field "$key" must be a positive integer.',
   );
+}
+
+String _requiredAssetPath(Map<String, Object?> json, String key) {
+  final value = _requiredString(json, key);
+  _validateRelativeAssetPath(value, key);
+  return value;
+}
+
+String? _optionalAssetPath(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value == null) {
+    return null;
+  }
+  if (value is! String || value.trim().isEmpty) {
+    throw FormatException(
+      'Book manifest field "$key" must be a non-empty string when present.',
+    );
+  }
+  _validateRelativeAssetPath(value, key);
+  return value;
+}
+
+void _validateRelativeAssetPath(String value, String key) {
+  final segments = value.split('/');
+  if (value.startsWith('/') ||
+      value.startsWith('\\') ||
+      value.contains('\\') ||
+      value.contains(':') ||
+      segments.any(
+        (segment) => segment.isEmpty || segment == '.' || segment == '..',
+      )) {
+    throw FormatException(
+      'Book manifest field "$key" must be a safe relative asset path.',
+    );
+  }
 }

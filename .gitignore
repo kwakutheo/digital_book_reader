@@ -33,6 +33,9 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Locally generated, unapproved publication-conversion output.
+/staging/
+
 # Symbolication related
 app.*.symbols
 

@@ -53,6 +53,63 @@ void main() {
       expect(repository.loadBooks, throwsFormatException);
     },
   );
+
+  test('rejects a manifest without a reading edition', () {
+    final manifest =
+        jsonDecode(_manifestJson(id: 'empty', title: 'Empty'))
+            as Map<String, Object?>;
+    manifest['formats'] = <String, Object?>{};
+
+    final repository = BookCatalogueRepository(
+      _TestAssetBundle({
+        'assets/books/catalogue.json': jsonEncode({
+          'version': 1,
+          'books': ['assets/books/empty/book.json'],
+        }),
+        'assets/books/empty/book.json': jsonEncode(manifest),
+      }),
+    );
+
+    expect(repository.loadBooks, throwsFormatException);
+  });
+
+  test('rejects unsafe manifest asset paths', () {
+    final manifest =
+        jsonDecode(_manifestJson(id: 'unsafe', title: 'Unsafe'))
+            as Map<String, Object?>;
+    manifest['cover'] = '../source-cover.jpg';
+
+    final repository = BookCatalogueRepository(
+      _TestAssetBundle({
+        'assets/books/catalogue.json': jsonEncode({
+          'version': 1,
+          'books': ['assets/books/unsafe/book.json'],
+        }),
+        'assets/books/unsafe/book.json': jsonEncode(manifest),
+      }),
+    );
+
+    expect(repository.loadBooks, throwsFormatException);
+  });
+
+  test('rejects an unsafe manifest identifier', () {
+    final manifest =
+        jsonDecode(_manifestJson(id: 'unsafe', title: 'Unsafe'))
+            as Map<String, Object?>;
+    manifest['id'] = '../unsafe';
+
+    final repository = BookCatalogueRepository(
+      _TestAssetBundle({
+        'assets/books/catalogue.json': jsonEncode({
+          'version': 1,
+          'books': ['assets/books/unsafe/book.json'],
+        }),
+        'assets/books/unsafe/book.json': jsonEncode(manifest),
+      }),
+    );
+
+    expect(repository.loadBooks, throwsFormatException);
+  });
 }
 
 String _manifestJson({required String id, required String title}) {

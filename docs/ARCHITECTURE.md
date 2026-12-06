@@ -46,7 +46,32 @@ Drift/SQLite owns durable reader information. Schema version 1 establishes:
 EPUB locations must be renderer-supported durable locations (such as a CFI),
 not widget scroll offsets. PDF locations use a page-based locator. A future
 edition mapping is optional; READEN must never imply exact position parity
-between an EPUB location and PDF page without supplied mapping data.
+between an EPUB location and PDF page without supplied mapping data. Reader
+entries that originate from saved progress, bookmarks, or history carry their
+saved edition into the reader route. The activity coordinator restores a
+location only when it matches the opened edition.
+
+The reader activity coordinator is the renderer-facing write boundary: it
+records sessions, progress, bookmarks, and annotations. Annotations retain
+the renderer locator plus the selected text, optional colour, and optional
+note; the renderer remains responsible for recreating the visual selection.
+
+Global reader-display defaults are stored as typed values in
+`reader_preferences`: colour mode, font family and size, line height, and
+horizontal margin. They do not depend on a renderer package; an EPUB renderer
+will receive this renderer-neutral model when it opens a book. A per-book
+edition preference is also stored there: automatic (the publication's
+recommended format), EPUB, or PDF. READEN only honours a manual choice when
+that edition is present, otherwise it safely uses the best available edition.
+
+The app-level preference repository also stores the library display mode. The
+library's grid and compact list render the same filtered catalogue and reading
+progress data, so adding a book never requires a layout-specific change.
+
+The local-data management action clears only reading activity (progress,
+bookmarks, annotations, and history) in one database transaction. Appearance
+and reader-display preferences remain in place, and the destructive action is
+always confirmed in the interface.
 
 ## Technology choices
 

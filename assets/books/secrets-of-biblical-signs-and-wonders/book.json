@@ -1,0 +1,16 @@
+{
+  "id": "secrets-of-biblical-signs-and-wonders",
+  "title": "Secrets of Biblical Signs and Wonders with the Weapons of God",
+  "author": "Nana Nkwantabisa Affum Djangmah I",
+  "description": "A Christian teaching on biblical signs, wonders, faith, and the weapons of God.",
+  "language": "en",
+  "cover": "cover.jpg",
+  "thumbnail": "thumbnail.jpg",
+  "preferredReadingMode": "reflowable",
+  "version": 1,
+  "category": "Christian living",
+  "publicationDate": "2022",
+  "formats": {
+    "reflowable": "editions/reflowable.epub"
+  }
+}

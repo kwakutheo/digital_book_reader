@@ -1,0 +1,1 @@
+enum LibraryDisplayMode { grid, list }

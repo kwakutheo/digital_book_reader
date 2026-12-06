@@ -1,0 +1,16 @@
+{
+  "id": "the-messenger",
+  "title": "The Messenger",
+  "subtitle": "Message to the World, Warning to World Leaders",
+  "author": "Prince Ofosu",
+  "description": "A Christian message addressed to the world and its leaders.",
+  "language": "en",
+  "cover": "cover.jpg",
+  "thumbnail": "thumbnail.jpg",
+  "preferredReadingMode": "reflowable",
+  "version": 1,
+  "category": "Christian living",
+  "formats": {
+    "reflowable": "editions/reflowable.epub"
+  }
+}
