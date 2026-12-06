@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -40,7 +39,6 @@ class _EpubReaderState extends State<EpubReader> {
 
   late final ReaderSessionHandle _sessionHandle;
   late final Future<void> _preparation;
-  late final Future<void> _readerHtml;
 
   InAppWebViewController? _controller;
   ReaderLocation? _location;
@@ -61,7 +59,7 @@ class _EpubReaderState extends State<EpubReader> {
       openedAt: openedAt,
     );
     _preparation = _prepareReadingSession();
-    _readerHtml = _loadReaderHtml();
+    unawaited(_loadReaderHtml());
   }
 
   Future<void> _prepareReadingSession() async {
