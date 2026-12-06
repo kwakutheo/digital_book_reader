@@ -70,6 +70,16 @@
         });
       }
 
+      function reportCurrentLocation() {
+        if (!rendition) return;
+        const location = rendition.currentLocation();
+        if (location && typeof location.then === 'function') {
+          location.then(reportLocation);
+        } else {
+          reportLocation(location);
+        }
+      }
+
       window.readenOpen = async function(assetUrl, restoredLocator, display) {
         try {
           if (typeof ePub !== 'function') {
@@ -93,7 +103,7 @@
           await rendition.display(restoredLocator || undefined);
           book.locations.generate(1024).then(function() {
             locationsReady = true;
-            rendition.currentLocation().then(reportLocation);
+            reportCurrentLocation();
           }).catch(function() {
             // Some EPUBs do not expose enough content for generated locations.
           });
@@ -113,9 +123,7 @@
       };
 
       window.readenCurrentLocation = function() {
-        if (rendition) {
-          rendition.currentLocation().then(reportLocation);
-        }
+        reportCurrentLocation();
       };
     </script>
   </body>
