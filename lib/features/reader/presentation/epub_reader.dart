@@ -13,8 +13,8 @@ import '../domain/reader_session.dart';
 /// A self-contained, offline EPUB.js reading surface.
 ///
 /// The HTML shell and EPUB.js are served through a private `readen://` scheme.
-/// The selected EPUB is supplied as an in-memory archive, which avoids a
-/// Windows WebView limitation with custom-scheme book navigation.
+/// The selected EPUB is streamed through that same scheme, so the WebView does
+/// not need to receive a multi-megabyte book through its JavaScript bridge.
 class EpubReader extends StatefulWidget {
   const EpubReader({
     required this.session,
@@ -40,7 +40,6 @@ class _EpubReaderState extends State<EpubReader> {
 
   late final ReaderSessionHandle _sessionHandle;
   late final Future<void> _preparation;
-  late final Future<String> _bookData;
 
   InAppWebViewController? _controller;
   ReaderLocation? _location;
@@ -62,15 +61,7 @@ class _EpubReaderState extends State<EpubReader> {
       openedAt: openedAt,
     );
     _preparation = _prepareReadingSession();
-    _bookData = _loadBookData();
     unawaited(_loadReaderHtml());
-  }
-
-  Future<String> _loadBookData() async {
-    final bytes = await rootBundle.load(widget.session.assetPath);
-    return base64Encode(
-      bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-    );
   }
 
   Future<void> _prepareReadingSession() async {
@@ -122,19 +113,21 @@ class _EpubReaderState extends State<EpubReader> {
         _readerHtmlContents == null) {
       return;
     }
+    _bookOpened = true;
     try {
-      final bookData = await _bookData;
       await _preparation;
       final controller = _controller;
       if (!mounted || controller == null) {
+        _bookOpened = false;
         return;
       }
-      _bookOpened = true;
       final display = _displayValues(widget.displayPreferences, context);
+      final assetUrl =
+          'readen://reader/book/${Uri.encodeComponent(widget.session.assetPath)}';
       await controller.evaluateJavascript(
         source:
             'window.readenOpen('
-            '${jsonEncode(bookData)}, '
+            '${jsonEncode(assetUrl)}, '
             '${jsonEncode(_restoredLocator)}, '
             '${jsonEncode(display)}'
             ');',
@@ -164,6 +157,19 @@ class _EpubReaderState extends State<EpubReader> {
       if (url.path == '/engine/jszip.min.js') {
         return _assetResponse(_jsZipAsset, 'application/javascript');
       }
+      const bookPathPrefix = '/book/';
+      if (url.path.startsWith(bookPathPrefix)) {
+        final requestedAsset = Uri.decodeComponent(
+          url.path.substring(bookPathPrefix.length),
+        );
+        if (requestedAsset == widget.session.assetPath) {
+          return _assetResponse(
+            requestedAsset,
+            'application/epub+zip',
+            contentEncoding: '',
+          );
+        }
+      }
       return null;
     } catch (_) {
       return null;
@@ -172,10 +178,12 @@ class _EpubReaderState extends State<EpubReader> {
 
   Future<CustomSchemeResponse> _assetResponse(
     String assetPath,
-    String contentType,
-  ) async {
+    String contentType, {
+    String contentEncoding = 'utf-8',
+  }) async {
     final bytes = await rootBundle.load(assetPath);
     return CustomSchemeResponse(
+      contentEncoding: contentEncoding,
       contentType: contentType,
       data: Uint8List.sublistView(bytes),
     );
