@@ -36,6 +36,7 @@ class EpubReader extends StatefulWidget {
 class _EpubReaderState extends State<EpubReader> {
   static const _readerHtmlAsset = 'assets/reader_engine/reader.html';
   static const _epubJsAsset = 'assets/reader_engine/epubjs/epub.min.js';
+  static const _jsZipAsset = 'assets/reader_engine/epubjs/jszip.min.js';
 
   late final ReaderSessionHandle _sessionHandle;
   late final Future<void> _preparation;
@@ -159,6 +160,9 @@ class _EpubReaderState extends State<EpubReader> {
       }
       if (url.path == '/engine/epub.min.js') {
         return _assetResponse(_epubJsAsset, 'application/javascript');
+      }
+      if (url.path == '/engine/jszip.min.js') {
+        return _assetResponse(_jsZipAsset, 'application/javascript');
       }
       return null;
     } catch (_) {
