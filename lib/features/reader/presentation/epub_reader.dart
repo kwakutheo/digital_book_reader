@@ -12,9 +12,9 @@ import '../domain/reader_session.dart';
 
 /// A self-contained, offline EPUB.js reading surface.
 ///
-/// The HTML shell, EPUB.js, and the selected EPUB are all served through the
-/// private `readen://` scheme. This keeps the renderer offline and prevents a
-/// book document from requesting arbitrary app assets.
+/// The HTML shell and EPUB.js are served through a private `readen://` scheme.
+/// The selected EPUB is supplied as an in-memory archive, which avoids a
+/// Windows WebView limitation with custom-scheme book navigation.
 class EpubReader extends StatefulWidget {
   const EpubReader({
     required this.session,
@@ -39,6 +39,7 @@ class _EpubReaderState extends State<EpubReader> {
 
   late final ReaderSessionHandle _sessionHandle;
   late final Future<void> _preparation;
+  late final Future<String> _bookData;
 
   InAppWebViewController? _controller;
   ReaderLocation? _location;
@@ -47,6 +48,7 @@ class _EpubReaderState extends State<EpubReader> {
   String? _errorMessage;
   bool _documentLoaded = false;
   bool _bookOpened = false;
+  bool _readerReady = false;
   bool _closing = false;
   bool _bookmarkSaving = false;
 
@@ -59,7 +61,15 @@ class _EpubReaderState extends State<EpubReader> {
       openedAt: openedAt,
     );
     _preparation = _prepareReadingSession();
+    _bookData = _loadBookData();
     unawaited(_loadReaderHtml());
+  }
+
+  Future<String> _loadBookData() async {
+    final bytes = await rootBundle.load(widget.session.assetPath);
+    return base64Encode(
+      bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+    );
   }
 
   Future<void> _prepareReadingSession() async {
@@ -111,21 +121,19 @@ class _EpubReaderState extends State<EpubReader> {
         _readerHtmlContents == null) {
       return;
     }
-    _bookOpened = true;
-    await _preparation;
-    final controller = _controller;
-    if (!mounted || controller == null) {
-      return;
-    }
-
-    final assetUrl =
-        'readen://reader/book/${Uri.encodeComponent(widget.session.assetPath)}';
-    final display = _displayValues(widget.displayPreferences, context);
     try {
+      final bookData = await _bookData;
+      await _preparation;
+      final controller = _controller;
+      if (!mounted || controller == null) {
+        return;
+      }
+      _bookOpened = true;
+      final display = _displayValues(widget.displayPreferences, context);
       await controller.evaluateJavascript(
         source:
             'window.readenOpen('
-            '${jsonEncode(assetUrl)}, '
+            '${jsonEncode(bookData)}, '
             '${jsonEncode(_restoredLocator)}, '
             '${jsonEncode(display)}'
             ');',
@@ -134,6 +142,7 @@ class _EpubReaderState extends State<EpubReader> {
       if (!mounted) {
         return;
       }
+      _bookOpened = false;
       setState(() {
         _errorMessage = 'READEN could not start this EPUB.';
       });
@@ -151,17 +160,7 @@ class _EpubReaderState extends State<EpubReader> {
       if (url.path == '/engine/epub.min.js') {
         return _assetResponse(_epubJsAsset, 'application/javascript');
       }
-      const bookPrefix = '/book/';
-      if (!url.path.startsWith(bookPrefix)) {
-        return null;
-      }
-      final requestedAsset = Uri.decodeComponent(
-        url.path.substring(bookPrefix.length),
-      );
-      if (requestedAsset != widget.session.assetPath) {
-        return null;
-      }
-      return _assetResponse(requestedAsset, 'application/epub+zip');
+      return null;
     } catch (_) {
       return null;
     }
@@ -184,6 +183,10 @@ class _EpubReaderState extends State<EpubReader> {
     }
     final message = arguments.first as Map<dynamic, dynamic>;
     switch (message['type']) {
+      case 'ready':
+        if (mounted) {
+          setState(() => _readerReady = true);
+        }
       case 'location':
         final locator = message['locator'];
         final progress = message['progress'];
@@ -279,6 +282,7 @@ class _EpubReaderState extends State<EpubReader> {
       _errorMessage = null;
       _documentLoaded = false;
       _bookOpened = false;
+      _readerReady = false;
     });
     unawaited(_controller?.reload());
   }
@@ -384,6 +388,19 @@ class _EpubReaderState extends State<EpubReader> {
             ],
           ),
         ),
+        if (!_readerReady)
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: ColoredBox(
+                color: Color(0xCCF9F7F2),
+                child: _ReaderMessage(
+                  icon: Icons.menu_book_outlined,
+                  message: 'Opening your book…',
+                  action: CircularProgressIndicator(),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

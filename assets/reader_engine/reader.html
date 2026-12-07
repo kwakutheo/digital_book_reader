@@ -80,13 +80,22 @@
         }
       }
 
-      window.readenOpen = async function(assetUrl, restoredLocator, display) {
+      function base64ToArrayBuffer(base64) {
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index);
+        }
+        return bytes.buffer;
+      }
+
+      window.readenOpen = async function(bookBase64, restoredLocator, display) {
         try {
           if (typeof ePub !== 'function') {
             throw new Error('The EPUB reader library did not load.');
           }
           document.body.style.background = (display && display.background) || '#f9f7f2';
-          book = ePub(assetUrl);
+          book = ePub(base64ToArrayBuffer(bookBase64));
           rendition = book.renderTo('viewer', {
             width: '100%',
             height: '100%',
@@ -98,9 +107,8 @@
 
           await book.ready;
           const metadata = await book.loaded.metadata;
-          notify('ready', { title: metadata && metadata.title });
-
           await rendition.display(restoredLocator || undefined);
+          notify('ready', { title: metadata && metadata.title });
           book.locations.generate(1024).then(function() {
             locationsReady = true;
             reportCurrentLocation();
@@ -115,11 +123,11 @@
       };
 
       window.readenNext = function() {
-        return rendition ? rendition.next() : null;
+        return rendition && rendition.manager ? rendition.next() : null;
       };
 
       window.readenPrevious = function() {
-        return rendition ? rendition.prev() : null;
+        return rendition && rendition.manager ? rendition.prev() : null;
       };
 
       window.readenCurrentLocation = function() {
