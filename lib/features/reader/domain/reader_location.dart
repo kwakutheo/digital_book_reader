@@ -34,8 +34,8 @@ class ReaderSessionHandle {
 }
 
 class ReaderSessionClose {
-  const ReaderSessionClose({required this.location, required this.closedAt});
+  const ReaderSessionClose({required this.closedAt, this.location});
 
-  final ReaderLocation location;
+  final ReaderLocation? location;
   final DateTime closedAt;
 }

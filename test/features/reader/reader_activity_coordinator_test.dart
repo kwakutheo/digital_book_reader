@@ -99,4 +99,34 @@ void main() {
     );
     expect(await coordinator.restoreLocation(fixedPageSession), isNull);
   });
+
+  test('closing without a location closes history without overwriting progress', () async {
+    const initialLocation = ReaderLocation(
+      locator: 'epubcfi(/6/4!/4/2/10)',
+      displayLocation: 'Page 5 of 10',
+      progress: .5,
+    );
+    await coordinator.saveProgress(session, initialLocation);
+
+    final handle = ReaderSessionHandle(
+      id: 'session-aborted',
+      openedAt: DateTime(2026, 12, 5, 10),
+    );
+    await coordinator.begin(session, handle, restoredLocation: initialLocation);
+    await coordinator.close(
+      session,
+      handle,
+      ReaderSessionClose(closedAt: DateTime(2026, 12, 5, 10, 1)),
+    );
+
+    final restored = await coordinator.restoreLocation(session);
+    expect(restored?.locator, initialLocation.locator);
+    expect(restored?.progress, .5);
+
+    final history = await ReadingHistoryRepository(
+      database,
+    ).watchRecent().first;
+    expect(history.single.id, 'session-aborted');
+    expect(history.single.closedAt, DateTime(2026, 12, 5, 10, 1));
+  });
 }

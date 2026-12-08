@@ -69,7 +69,13 @@ class _BookmarksList extends ConsumerWidget {
         return Card(
           child: ListTile(
             onTap: () => context.go(
-              '/books/${book.id}/read?edition=${entry.edition.name}',
+              Uri(
+                path: '/books/${book.id}/read',
+                queryParameters: {
+                  'edition': entry.edition.name,
+                  'locator': entry.locator,
+                },
+              ).toString(),
             ),
             leading: const Icon(Icons.bookmark),
             title: Text(entry.label ?? book.title),

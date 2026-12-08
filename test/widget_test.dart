@@ -4,8 +4,11 @@ import 'package:digital_book_reader/core/persistence/reader_database.dart';
 import 'package:digital_book_reader/features/catalogue/data/catalogue_providers.dart';
 import 'package:digital_book_reader/features/catalogue/domain/book_manifest.dart';
 import 'package:digital_book_reader/features/library/domain/library_query.dart';
+import 'package:digital_book_reader/features/reader/data/bookmarks_repository.dart';
 import 'package:digital_book_reader/features/reader/data/reader_edition_preferences_repository.dart';
 import 'package:digital_book_reader/features/reader/domain/reader_edition_preference.dart';
+import 'package:digital_book_reader/features/reader/domain/reader_session.dart';
+import 'package:digital_book_reader/features/reader/presentation/readen_reader_screen.dart';
 import 'package:digital_book_reader/features/settings/data/app_preferences_repository.dart';
 import 'package:digital_book_reader/features/settings/domain/library_display_mode.dart';
 import 'package:drift/native.dart';
@@ -190,6 +193,51 @@ void main() {
       await ReaderEditionPreferencesRepository(database).load('atlas'),
       ReaderEditionPreference.fixedPage,
     );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('opens a bookmark in full-screen reader with its locator', (
+    tester,
+  ) async {
+    await BookmarksRepository(database).save(
+      SavedBookmark(
+        id: 'bm-1',
+        bookId: 'atlas',
+        edition: ReaderEdition.fixedPage,
+        locator: 'page-42',
+        label: 'Chapter 4',
+        createdAt: DateTime(2026, 12, 6, 10),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          readerDatabaseProvider.overrideWithValue(database),
+          bookCatalogueProvider.overrideWith((ref) async => _testBooks),
+        ],
+        child: const ReadenApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Bookmarks'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chapter 4'), findsOneWidget);
+    await tester.tap(find.text('Chapter 4'));
+    await tester.pumpAndSettle();
+
+    final readerFinder = find.byType(ReadenReaderScreen);
+    expect(readerFinder, findsOneWidget);
+    final reader = tester.widget<ReadenReaderScreen>(readerFinder);
+    expect(reader.bookId, 'atlas');
+    expect(reader.requestedEdition, ReaderEdition.fixedPage);
+    expect(reader.initialLocator, 'page-42');
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(NavigationRail), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

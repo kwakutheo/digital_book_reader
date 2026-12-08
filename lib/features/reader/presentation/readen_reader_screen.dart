@@ -16,57 +16,63 @@ class ReadenReaderScreen extends ConsumerWidget {
   const ReadenReaderScreen({
     required this.bookId,
     this.requestedEdition,
+    this.initialLocator,
     super.key,
   });
 
   final String bookId;
   final ReaderEdition? requestedEdition;
+  final String? initialLocator;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final book = ref.watch(bookByIdProvider(bookId));
-    return SafeArea(
-      child: book.when(
-        data: (book) {
-          if (book == null) {
-            return const _UnavailableBook();
-          }
-          final preference = ref
-              .watch(readerEditionPreferenceProvider(book.id))
-              .when(
-                data: (value) => value,
-                loading: () => ReaderEditionPreference.automatic,
-                error: (error, stackTrace) => ReaderEditionPreference.automatic,
-              );
-          final session = ReaderSession.fromBook(
-            book,
-            preferredEdition: requestedEdition ?? preference.requestedEdition,
+    return book.when(
+      data: (book) {
+        if (book == null) {
+          return const _UnavailableBook();
+        }
+        final preferenceAsync = ref.watch(
+          readerEditionPreferenceProvider(book.id),
+        );
+        if (requestedEdition == null && preferenceAsync.isLoading) {
+          return const _ReaderLoadingScaffold();
+        }
+        final preference = preferenceAsync.when(
+          data: (value) => value,
+          loading: () => ReaderEditionPreference.automatic,
+          error: (error, stackTrace) => ReaderEditionPreference.automatic,
+        );
+        final session = ReaderSession.fromBook(
+          book,
+          preferredEdition: requestedEdition ?? preference.requestedEdition,
+        );
+        final engineStatus = ref.watch(readerEngineProvider).supports(session);
+        if (session.edition == ReaderEdition.reflowable &&
+            engineStatus == ReaderEngineStatus.ready) {
+          final displayPreferencesAsync = ref.watch(
+            readerDisplayPreferencesProvider,
           );
-          final engineStatus = ref
-              .watch(readerEngineProvider)
-              .supports(session);
-          if (session.edition == ReaderEdition.reflowable &&
-              engineStatus == ReaderEngineStatus.ready) {
-            final displayPreferences = ref
-                .watch(readerDisplayPreferencesProvider)
-                .when(
-                  data: (value) => value,
-                  loading: () => ReaderDisplayPreferences.defaults,
-                  error: (error, stackTrace) =>
-                      ReaderDisplayPreferences.defaults,
-                );
-            return EpubReader(
-              session: session,
-              activityCoordinator: ref.watch(readerActivityCoordinatorProvider),
-              displayPreferences: displayPreferences,
-              onClose: () => context.go('/books/${session.bookId}'),
-            );
+          if (displayPreferencesAsync.isLoading) {
+            return const _ReaderLoadingScaffold();
           }
-          return _ReaderScaffold(session: session, engineStatus: engineStatus);
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) => const _UnavailableBook(),
-      ),
+          final displayPreferences = displayPreferencesAsync.when(
+            data: (value) => value,
+            loading: () => ReaderDisplayPreferences.defaults,
+            error: (error, stackTrace) => ReaderDisplayPreferences.defaults,
+          );
+          return EpubReader(
+            session: session,
+            activityCoordinator: ref.watch(readerActivityCoordinatorProvider),
+            displayPreferences: displayPreferences,
+            initialLocator: initialLocator,
+            onClose: () => context.go('/books/${session.bookId}'),
+          );
+        }
+        return _ReaderScaffold(session: session, engineStatus: engineStatus);
+      },
+      loading: () => const _ReaderLoadingScaffold(),
+      error: (error, stackTrace) => const _UnavailableBook(),
     );
   }
 }
@@ -150,16 +156,31 @@ class _ReaderScaffold extends StatelessWidget {
   }
 }
 
+class _ReaderLoadingScaffold extends StatelessWidget {
+  const _ReaderLoadingScaffold();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: SafeArea(child: Center(child: CircularProgressIndicator())),
+    );
+  }
+}
+
 class _UnavailableBook extends StatelessWidget {
   const _UnavailableBook();
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: FilledButton.icon(
-        onPressed: () => context.go('/'),
-        icon: const Icon(Icons.arrow_back),
-        label: const Text('Return to My Library'),
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: FilledButton.icon(
+            onPressed: () => context.go('/'),
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('Return to My Library'),
+          ),
+        ),
       ),
     );
   }

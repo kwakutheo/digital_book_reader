@@ -441,7 +441,7 @@ class $ReadingProgressTable extends ReadingProgress
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {bookId};
+  Set<GeneratedColumn> get $primaryKey => {bookId, edition};
   @override
   ReadingProgressData map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';

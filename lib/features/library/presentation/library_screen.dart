@@ -241,7 +241,13 @@ class _BookGrid extends ConsumerWidget {
     final progress = ref
         .watch(readingProgressProvider)
         .when(
-          data: (entries) => {for (final entry in entries) entry.bookId: entry},
+          data: (entries) {
+            final latestByBook = <String, SavedReadingProgress>{};
+            for (final entry in entries) {
+              latestByBook.putIfAbsent(entry.bookId, () => entry);
+            }
+            return latestByBook;
+          },
           loading: () => const <String, SavedReadingProgress>{},
           error: (error, stackTrace) => const <String, SavedReadingProgress>{},
         );

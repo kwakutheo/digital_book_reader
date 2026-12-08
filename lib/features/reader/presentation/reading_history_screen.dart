@@ -70,12 +70,19 @@ class _HistoryList extends StatelessWidget {
         if (book == null) {
           return const SizedBox.shrink();
         }
+        final queryParameters = <String, String>{
+          'edition': ?entry.edition?.name,
+          'locator': ?entry.locator,
+        };
         return Card(
           child: ListTile(
             onTap: () => context.go(
-              entry.edition == null
-                  ? '/books/${book.id}/read'
-                  : '/books/${book.id}/read?edition=${entry.edition!.name}',
+              Uri(
+                path: '/books/${book.id}/read',
+                queryParameters: queryParameters.isEmpty
+                    ? null
+                    : queryParameters,
+              ).toString(),
             ),
             leading: const Icon(Icons.history),
             title: Text(book.title),

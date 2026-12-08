@@ -26,7 +26,7 @@ class ReadingProgress extends Table {
   DateTimeColumn get lastReadAt => dateTime()();
 
   @override
-  Set<Column<Object>> get primaryKey => {bookId};
+  Set<Column<Object>> get primaryKey => {bookId, edition};
 }
 
 class Bookmarks extends Table {
@@ -84,7 +84,42 @@ class ReaderDatabase extends _$ReaderDatabase {
   ReaderDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (migrator, from, to) async {
+      if (from < 2) {
+        await transaction(() async {
+          await customStatement(
+            'ALTER TABLE reading_progress RENAME TO reading_progress_legacy',
+          );
+          await migrator.createTable(readingProgress);
+          await customStatement('''
+            INSERT INTO reading_progress (
+              book_id,
+              edition,
+              locator,
+              display_location,
+              progress,
+              is_completed,
+              last_read_at
+            )
+            SELECT
+              book_id,
+              edition,
+              locator,
+              display_location,
+              progress,
+              is_completed,
+              last_read_at
+            FROM reading_progress_legacy
+          ''');
+          await customStatement('DROP TABLE reading_progress_legacy');
+        });
+      }
+    },
+  );
 }
 
 LazyDatabase _openConnection() {

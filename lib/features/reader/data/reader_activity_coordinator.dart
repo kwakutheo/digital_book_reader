@@ -108,7 +108,9 @@ class ReaderActivityCoordinator {
     ReaderSessionHandle handle,
     ReaderSessionClose close,
   ) async {
-    await saveProgress(session, close.location);
+    if (close.location case final location?) {
+      await saveProgress(session, location);
+    }
     await _historyRepository.close(handle.id, close.closedAt);
   }
 }

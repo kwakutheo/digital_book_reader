@@ -8,6 +8,7 @@ import '../../reader/data/reader_edition_preferences_providers.dart';
 import '../../reader/data/reading_progress_providers.dart';
 import '../../reader/data/reading_progress_repository.dart';
 import '../../reader/domain/reader_edition_preference.dart';
+import '../../reader/domain/reader_session.dart';
 
 class BookDetailScreen extends ConsumerWidget {
   const BookDetailScreen({required this.bookId, super.key});
@@ -17,15 +18,12 @@ class BookDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final book = ref.watch(bookByIdProvider(bookId));
-    final progress = ref
+    final progressEntries = ref
         .watch(readingProgressProvider)
         .when(
-          data: (entries) => entries.cast<SavedReadingProgress?>().firstWhere(
-            (entry) => entry?.bookId == bookId,
-            orElse: () => null,
-          ),
-          loading: () => null,
-          error: (error, stackTrace) => null,
+          data: (entries) => entries,
+          loading: () => const <SavedReadingProgress>[],
+          error: (error, stackTrace) => const <SavedReadingProgress>[],
         );
 
     return SafeArea(
@@ -40,6 +38,18 @@ class BookDetailScreen extends ConsumerWidget {
                 data: (value) => value,
                 loading: () => ReaderEditionPreference.automatic,
                 error: (error, stackTrace) => ReaderEditionPreference.automatic,
+              );
+          final activeSession = ReaderSession.fromBook(
+            book,
+            preferredEdition: editionPreference.requestedEdition,
+          );
+          final progress = progressEntries
+              .cast<SavedReadingProgress?>()
+              .firstWhere(
+                (entry) =>
+                    entry?.bookId == bookId &&
+                    entry?.edition == activeSession.edition,
+                orElse: () => null,
               );
           return _BookDetail(
             book: book,
@@ -295,8 +305,8 @@ class _EditionCard extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'READEN will open the selected edition and restore your last '
-              'location once the cross-platform engine is selected.',
+              'READEN opens reflowable EPUB editions offline and restores your '
+              'last saved location for that edition.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],

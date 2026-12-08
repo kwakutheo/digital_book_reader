@@ -30,15 +30,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 BookDetailScreen(bookId: state.pathParameters['bookId']!),
           ),
           GoRoute(
-            path: '/books/:bookId/read',
-            builder: (context, state) => ReadenReaderScreen(
-              bookId: state.pathParameters['bookId']!,
-              requestedEdition: _readerEditionFromQuery(
-                state.uri.queryParameters['edition'],
-              ),
-            ),
-          ),
-          GoRoute(
             path: AppDestination.continueReading.path,
             builder: (context, state) => const ContinueReadingScreen(),
           ),
@@ -55,6 +46,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const SettingsScreen(),
           ),
         ],
+      ),
+      GoRoute(
+        path: '/books/:bookId/read',
+        builder: (context, state) => ReadenReaderScreen(
+          bookId: state.pathParameters['bookId']!,
+          requestedEdition: _readerEditionFromQuery(
+            state.uri.queryParameters['edition'],
+          ),
+          initialLocator: state.uri.queryParameters['locator'],
+        ),
       ),
     ],
   );

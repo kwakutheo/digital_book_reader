@@ -85,4 +85,46 @@ void main() {
     );
     expect(await repository.loadForSession(pdfSession), isNull);
   });
+
+  test('keeps independent progress per edition for the same book', () async {
+    final now = DateTime(2026, 12, 5, 9);
+    await repository.save(
+      SavedReadingProgress(
+        bookId: 'book-a',
+        edition: ReaderEdition.reflowable,
+        locator: 'epubcfi(/6/4!/4/2/10)',
+        progress: .6,
+        lastReadAt: now,
+      ),
+    );
+    await repository.save(
+      SavedReadingProgress(
+        bookId: 'book-a',
+        edition: ReaderEdition.fixedPage,
+        locator: 'page-12',
+        progress: .2,
+        lastReadAt: now.add(const Duration(minutes: 2)),
+      ),
+    );
+
+    const epubSession = ReaderSession(
+      bookId: 'book-a',
+      title: 'Book A',
+      edition: ReaderEdition.reflowable,
+      assetPath: 'assets/books/book-a/editions/book.epub',
+    );
+    const pdfSession = ReaderSession(
+      bookId: 'book-a',
+      title: 'Book A',
+      edition: ReaderEdition.fixedPage,
+      assetPath: 'assets/books/book-a/editions/book.pdf',
+    );
+
+    final loadedEpub = await repository.loadForSession(epubSession);
+    final loadedPdf = await repository.loadForSession(pdfSession);
+    expect(loadedEpub?.locator, 'epubcfi(/6/4!/4/2/10)');
+    expect(loadedEpub?.progress, .6);
+    expect(loadedPdf?.locator, 'page-12');
+    expect(loadedPdf?.progress, .2);
+  });
 }

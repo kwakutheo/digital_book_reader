@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
 
 import '../../settings/domain/reader_display_preferences.dart';
 import '../data/reader_activity_coordinator.dart';
@@ -21,6 +24,7 @@ class EpubReader extends StatefulWidget {
     required this.activityCoordinator,
     required this.displayPreferences,
     required this.onClose,
+    this.initialLocator,
     super.key,
   });
 
@@ -28,29 +32,37 @@ class EpubReader extends StatefulWidget {
   final ReaderActivityCoordinator activityCoordinator;
   final ReaderDisplayPreferences displayPreferences;
   final VoidCallback onClose;
+  final String? initialLocator;
 
   @override
   State<EpubReader> createState() => _EpubReaderState();
 }
 
 class _EpubReaderState extends State<EpubReader> {
+  static const _readerIndexUrl = 'readen://reader/index.html';
   static const _readerHtmlAsset = 'assets/reader_engine/reader.html';
   static const _epubJsAsset = 'assets/reader_engine/epubjs/epub.min.js';
   static const _jsZipAsset = 'assets/reader_engine/epubjs/jszip.min.js';
 
+  static Future<WebViewEnvironment?>? _windowsWebViewEnvironmentFuture;
+
   late final ReaderSessionHandle _sessionHandle;
-  late final Future<void> _preparation;
+  late Future<void> _preparation;
 
   InAppWebViewController? _controller;
+  WebViewEnvironment? _webViewEnvironment;
   ReaderLocation? _location;
   String? _restoredLocator;
-  String? _readerHtmlContents;
   String? _errorMessage;
+  String? _lastDisplayJson;
+  bool _environmentReady = false;
   bool _documentLoaded = false;
   bool _bookOpened = false;
   bool _readerReady = false;
+  bool _sessionStarted = false;
   bool _closing = false;
   bool _bookmarkSaving = false;
+  int _webViewEpoch = 0;
 
   @override
   void initState() {
@@ -60,26 +72,122 @@ class _EpubReaderState extends State<EpubReader> {
       id: '${widget.session.bookId}-${openedAt.microsecondsSinceEpoch}',
       openedAt: openedAt,
     );
-    _preparation = _prepareReadingSession();
-    unawaited(_loadReaderHtml());
+    _preparation = _prepareReader();
+  }
+
+  @override
+  void didUpdateWidget(covariant EpubReader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.displayPreferences != widget.displayPreferences) {
+      _syncDisplayPreferencesIfNeeded();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncDisplayPreferencesIfNeeded();
+  }
+
+  @override
+  void dispose() {
+    if (_sessionStarted && !_closing) {
+      _closing = true;
+      unawaited(
+        widget.activityCoordinator
+            .close(
+              widget.session,
+              _sessionHandle,
+              ReaderSessionClose(
+                location: _location,
+                closedAt: DateTime.now(),
+              ),
+            )
+            .catchError((_) {}),
+      );
+    }
+    super.dispose();
+  }
+
+  Future<void> _prepareReader() async {
+    await Future.wait([
+      _prepareWebViewEnvironment(),
+      _prepareReadingSession(),
+    ]);
+  }
+
+  Future<void> _prepareWebViewEnvironment() async {
+    try {
+      final environment = await _ensureWindowsWebViewEnvironment();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _webViewEnvironment = environment;
+        _environmentReady = true;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _errorMessage =
+            'The offline reading surface could not be initialized on this device.';
+      });
+    }
+  }
+
+  static Future<WebViewEnvironment?> _ensureWindowsWebViewEnvironment() {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) {
+      return Future.value(null);
+    }
+    return _windowsWebViewEnvironmentFuture ??=
+        _createWindowsWebViewEnvironment().catchError((Object error) {
+          _windowsWebViewEnvironmentFuture = null;
+          throw error;
+        });
+  }
+
+  static Future<WebViewEnvironment> _createWindowsWebViewEnvironment() async {
+    final supportDir = await getApplicationSupportDirectory();
+    final userDataFolder = path.join(supportDir.path, 'webview2');
+    return WebViewEnvironment.create(
+      settings: WebViewEnvironmentSettings(
+        userDataFolder: userDataFolder,
+        customSchemeRegistrations: [
+          CustomSchemeRegistration(
+            scheme: 'readen',
+            hasAuthorityComponent: true,
+            treatAsSecure: true,
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _prepareReadingSession() async {
     try {
-      final restored = await widget.activityCoordinator.restoreLocation(
-        widget.session,
-      );
-      _location = restored ?? _initialLocation;
+      final explicitLocator = widget.initialLocator?.trim();
+      final restored = (explicitLocator != null && explicitLocator.isNotEmpty)
+          ? ReaderLocation(locator: explicitLocator, progress: 0)
+          : await widget.activityCoordinator.restoreLocation(widget.session);
+      if (explicitLocator == null || explicitLocator.isEmpty) {
+        _location = restored;
+      }
       _restoredLocator = restored?.locator;
       await widget.activityCoordinator.begin(
         widget.session,
         _sessionHandle,
         restoredLocation: restored,
       );
+      _sessionStarted = true;
     } catch (_) {
       // The reader remains usable even if local activity persistence is
       // temporarily unavailable. The next location event will retry saving.
-      _location ??= _initialLocation;
+      final explicitLocator = widget.initialLocator?.trim();
+      if (explicitLocator != null && explicitLocator.isNotEmpty) {
+        _restoredLocator ??= explicitLocator;
+      }
     }
   }
 
@@ -89,28 +197,11 @@ class _EpubReaderState extends State<EpubReader> {
     displayLocation: 'Start',
   );
 
-  Future<void> _loadReaderHtml() async {
-    try {
-      final html = await rootBundle.loadString(_readerHtmlAsset);
-      if (!mounted) {
-        return;
-      }
-      setState(() => _readerHtmlContents = html);
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _errorMessage = 'The offline reading surface could not be loaded.';
-      });
-    }
-  }
-
   Future<void> _openBookIfReady() async {
     if (_bookOpened ||
         !_documentLoaded ||
         _controller == null ||
-        _readerHtmlContents == null) {
+        !_environmentReady) {
       return;
     }
     _bookOpened = true;
@@ -122,6 +213,8 @@ class _EpubReaderState extends State<EpubReader> {
         return;
       }
       final display = _displayValues(widget.displayPreferences, context);
+      final encodedDisplay = jsonEncode(display);
+      _lastDisplayJson = encodedDisplay;
       final assetUrl =
           'readen://reader/book/${Uri.encodeComponent(widget.session.assetPath)}';
       await controller.evaluateJavascript(
@@ -129,7 +222,7 @@ class _EpubReaderState extends State<EpubReader> {
             'window.readenOpen('
             '${jsonEncode(assetUrl)}, '
             '${jsonEncode(_restoredLocator)}, '
-            '${jsonEncode(display)}'
+            '$encodedDisplay'
             ');',
       );
     } catch (_) {
@@ -143,6 +236,25 @@ class _EpubReaderState extends State<EpubReader> {
     }
   }
 
+  void _syncDisplayPreferencesIfNeeded() {
+    if (!_readerReady || _controller == null || !mounted) {
+      return;
+    }
+    final display = _displayValues(widget.displayPreferences, context);
+    final encodedDisplay = jsonEncode(display);
+    if (encodedDisplay == _lastDisplayJson) {
+      return;
+    }
+    _lastDisplayJson = encodedDisplay;
+    unawaited(
+      _controller
+          ?.evaluateJavascript(
+            source: 'window.readenApplyDisplay($encodedDisplay);',
+          )
+          .catchError((_) {}),
+    );
+  }
+
   Future<CustomSchemeResponse?> _loadCustomResource(
     WebResourceRequest request,
   ) async {
@@ -151,11 +263,32 @@ class _EpubReaderState extends State<EpubReader> {
       if (url.scheme != 'readen' || url.host != 'reader') {
         return null;
       }
+      final isWindows =
+          !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+      if (url.path == '/index.html') {
+        return _assetResponse(
+          _readerHtmlAsset,
+          isWindows ? 'text/html; charset=utf-8' : 'text/html',
+          contentEncoding: isWindows ? '' : 'utf-8',
+        );
+      }
       if (url.path == '/engine/epub.min.js') {
-        return _assetResponse(_epubJsAsset, 'application/javascript');
+        return _assetResponse(
+          _epubJsAsset,
+          isWindows
+              ? 'application/javascript; charset=utf-8'
+              : 'application/javascript',
+          contentEncoding: isWindows ? '' : 'utf-8',
+        );
       }
       if (url.path == '/engine/jszip.min.js') {
-        return _assetResponse(_jsZipAsset, 'application/javascript');
+        return _assetResponse(
+          _jsZipAsset,
+          isWindows
+              ? 'application/javascript; charset=utf-8'
+              : 'application/javascript',
+          contentEncoding: isWindows ? '' : 'utf-8',
+        );
       }
       const bookPathPrefix = '/book/';
       if (url.path.startsWith(bookPathPrefix)) {
@@ -179,7 +312,7 @@ class _EpubReaderState extends State<EpubReader> {
   Future<CustomSchemeResponse> _assetResponse(
     String assetPath,
     String contentType, {
-    String contentEncoding = 'utf-8',
+    required String contentEncoding,
   }) async {
     final bytes = await rootBundle.load(assetPath);
     return CustomSchemeResponse(
@@ -198,18 +331,13 @@ class _EpubReaderState extends State<EpubReader> {
       case 'ready':
         if (mounted) {
           setState(() => _readerReady = true);
+          _syncDisplayPreferencesIfNeeded();
         }
       case 'location':
-        final locator = message['locator'];
-        final progress = message['progress'];
-        if (locator is! String || progress is! num) {
+        final location = _parseLocation(message);
+        if (location == null) {
           return;
         }
-        final location = ReaderLocation(
-          locator: locator,
-          progress: progress.toDouble(),
-          displayLocation: message['displayLocation'] as String?,
-        );
         _location = location;
         unawaited(
           widget.activityCoordinator.saveProgress(widget.session, location),
@@ -219,6 +347,42 @@ class _EpubReaderState extends State<EpubReader> {
         if (mounted && messageText is String) {
           setState(() => _errorMessage = messageText);
         }
+    }
+  }
+
+  ReaderLocation? _parseLocation(Map<dynamic, dynamic> message) {
+    final locator = message['locator'];
+    final progress = message['progress'];
+    if (locator is! String || progress is! num) {
+      return null;
+    }
+    return ReaderLocation(
+      locator: locator,
+      progress: progress.toDouble(),
+      displayLocation: message['displayLocation'] as String?,
+    );
+  }
+
+  Future<void> _refreshCurrentLocation() async {
+    final controller = _controller;
+    if (controller == null || !_readerReady) {
+      return;
+    }
+    try {
+      final result = await controller
+          .callAsyncJavaScript(
+            functionBody: 'return await window.readenCurrentLocation();',
+          )
+          .timeout(const Duration(seconds: 2));
+      final value = result?.value;
+      if (value is Map) {
+        final parsed = _parseLocation(value);
+        if (parsed != null) {
+          _location = parsed;
+        }
+      }
+    } catch (_) {
+      // Keep the latest recorded location if the WebView cannot respond.
     }
   }
 
@@ -240,7 +404,7 @@ class _EpubReaderState extends State<EpubReader> {
     }
     setState(() => _bookmarkSaving = true);
     try {
-      await _runReaderCommand('readenCurrentLocation');
+      await _refreshCurrentLocation();
       final location = _location ?? _initialLocation;
       await widget.activityCoordinator.addBookmark(
         widget.session,
@@ -271,13 +435,14 @@ class _EpubReaderState extends State<EpubReader> {
     if (_closing) {
       return;
     }
+    await _refreshCurrentLocation();
     _closing = true;
     try {
       await widget.activityCoordinator.close(
         widget.session,
         _sessionHandle,
         ReaderSessionClose(
-          location: _location ?? _initialLocation,
+          location: _location,
           closedAt: DateTime.now(),
         ),
       );
@@ -295,8 +460,12 @@ class _EpubReaderState extends State<EpubReader> {
       _documentLoaded = false;
       _bookOpened = false;
       _readerReady = false;
+      _controller = null;
+      _webViewEpoch++;
+      if (!_environmentReady) {
+        _preparation = _prepareReader();
+      }
     });
-    unawaited(_controller?.reload());
   }
 
   @override
@@ -308,27 +477,39 @@ class _EpubReaderState extends State<EpubReader> {
           unawaited(_closeReader());
         }
       },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            widget.session.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          leading: IconButton(
-            icon: const Icon(Icons.close),
-            tooltip: 'Close reader',
-            onPressed: _closeReader,
-          ),
-          actions: [
-            IconButton(
-              onPressed: _bookmarkSaving ? null : _addBookmark,
-              icon: const Icon(Icons.bookmark_outline),
-              tooltip: 'Add bookmark',
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.arrowRight): _goToNextPage,
+          const SingleActivator(LogicalKeyboardKey.pageDown): _goToNextPage,
+          const SingleActivator(LogicalKeyboardKey.arrowLeft):
+              _goToPreviousPage,
+          const SingleActivator(LogicalKeyboardKey.pageUp): _goToPreviousPage,
+        },
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(
+                widget.session.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              leading: IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Close reader',
+                onPressed: _closeReader,
+              ),
+              actions: [
+                IconButton(
+                  onPressed: _bookmarkSaving ? null : _addBookmark,
+                  icon: const Icon(Icons.bookmark_outline),
+                  tooltip: 'Add bookmark',
+                ),
+              ],
             ),
-          ],
+            body: _buildBody(),
+          ),
         ),
-        body: _buildBody(),
       ),
     );
   }
@@ -346,21 +527,25 @@ class _EpubReaderState extends State<EpubReader> {
         ),
       );
     }
-    final html = _readerHtmlContents;
-    if (html == null) {
+    if (!_environmentReady) {
       return const _ReaderMessage(
         icon: Icons.menu_book_outlined,
         message: 'Preparing your offline reading surface…',
         action: CircularProgressIndicator(),
       );
     }
+    final display = _displayValues(widget.displayPreferences, context);
+    final overlayBackground = _colorFromHex(
+      display['background']! as String,
+    ).withValues(alpha: 0.85);
+    final overlayForeground = _colorFromHex(display['foreground']! as String);
+
     return Stack(
       children: [
         InAppWebView(
-          initialData: InAppWebViewInitialData(
-            data: html,
-            baseUrl: WebUri('readen://reader/index.html'),
-          ),
+          key: ValueKey('reader-webview-$_webViewEpoch'),
+          webViewEnvironment: _webViewEnvironment,
+          initialUrlRequest: URLRequest(url: WebUri(_readerIndexUrl)),
           initialSettings: InAppWebViewSettings(
             resourceCustomSchemes: ['readen'],
             transparentBackground: false,
@@ -375,6 +560,14 @@ class _EpubReaderState extends State<EpubReader> {
           onLoadStop: (controller, url) {
             _documentLoaded = true;
             unawaited(_openBookIfReady());
+          },
+          onReceivedError: (controller, request, error) {
+            if (request.isForMainFrame == true && mounted) {
+              setState(() {
+                _errorMessage =
+                    'The offline reading surface could not be loaded.';
+              });
+            }
           },
           onLoadResourceWithCustomScheme: (controller, request) {
             return _loadCustomResource(request);
@@ -401,20 +594,30 @@ class _EpubReaderState extends State<EpubReader> {
           ),
         ),
         if (!_readerReady)
-          const Positioned.fill(
+          Positioned.fill(
             child: IgnorePointer(
               child: ColoredBox(
-                color: Color(0xCCF9F7F2),
+                color: overlayBackground,
                 child: _ReaderMessage(
                   icon: Icons.menu_book_outlined,
                   message: 'Opening your book…',
-                  action: CircularProgressIndicator(),
+                  textColor: overlayForeground,
+                  action: const CircularProgressIndicator(),
                 ),
               ),
             ),
           ),
       ],
     );
+  }
+
+  Color _colorFromHex(String hex) {
+    final normalized = hex.startsWith('#') ? hex.substring(1) : hex;
+    final value = int.tryParse(normalized, radix: 16);
+    if (value == null) {
+      return const Color(0xFFF9F7F2);
+    }
+    return Color(0xFF000000 | value);
   }
 
   Map<String, Object> _displayValues(
@@ -455,11 +658,13 @@ class _ReaderMessage extends StatelessWidget {
     required this.icon,
     required this.message,
     required this.action,
+    this.textColor,
   });
 
   final IconData icon;
   final String message;
   final Widget action;
+  final Color? textColor;
 
   @override
   Widget build(BuildContext context) {
@@ -474,13 +679,15 @@ class _ReaderMessage extends StatelessWidget {
               Icon(
                 icon,
                 size: 48,
-                color: Theme.of(context).colorScheme.primary,
+                color: textColor ?? Theme.of(context).colorScheme.primary,
               ),
               const SizedBox(height: 16),
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyLarge,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyLarge?.copyWith(color: textColor),
               ),
               const SizedBox(height: 20),
               action,
